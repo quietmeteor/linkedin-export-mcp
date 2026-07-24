@@ -93,7 +93,16 @@ def test_unknown_section_returns_empty():
 def test_verify_calls_profile():
     t = FakeTransport({"domain=PROFILE": _page([{"First Name": "Ada"}], "PROFILE")})
     src = LinkedInApiSource("tok", transport=t)
-    assert src.verify() == {"ok": True, "profile_rows": 1}
+    v = src.verify()
+    assert v["ok"] is True and v["profile_rows"] == 1 and v["data_ready"] is True
+
+
+def test_verify_when_snapshot_not_ready():
+    # LinkedIn's "not ready yet" 404 must be treated as valid-but-empty.
+    t = FakeTransport({"domain=PROFILE": {"__raise_no_data__": True}})
+    src = LinkedInApiSource("tok", transport=t)
+    v = src.verify()
+    assert v["ok"] is True and v["profile_rows"] == 0 and v["data_ready"] is False
 
 
 def test_available_sections_and_files():

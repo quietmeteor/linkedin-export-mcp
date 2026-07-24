@@ -83,8 +83,12 @@ def _default_transport(url: str, token: str) -> dict:
             body = exc.read().decode("utf-8", errors="replace")
         except Exception:  # pragma: no cover - defensive
             pass
-        # LinkedIn signals "past the last page" as an error we treat as EOF.
-        no_data = "No data found for this memberId" in body
+        # LinkedIn returns a "No data found ..." error both when you page past
+        # the last page and when a domain's snapshot isn't ready yet. Both mean
+        # "no rows to return" for us. The message has appeared in a couple of
+        # phrasings ("... for this memberId" / "... for this domain and
+        # memberId"), so match the stable prefix.
+        no_data = "No data found" in body
         if exc.code == 401:
             raise ApiError(
                 "Unauthorized (401): the access token is missing, invalid, or "
@@ -151,9 +155,26 @@ class LinkedInApiSource:
         }
 
     def verify(self) -> dict[str, object]:
-        """Make one cheap call to confirm the token works."""
+        """Make one cheap call to confirm the token authenticates.
+
+        A valid token that authenticates but whose snapshot isn't ready yet
+        returns 0 rows rather than raising (LinkedIn collates data after first
+        consent). Only a genuine auth failure (401) raises.
+        """
         rows = self._fetch_domain("PROFILE")
-        return {"ok": True, "profile_rows": len(rows)}
+        ready = len(rows) > 0
+        return {
+            "ok": True,
+            "profile_rows": len(rows),
+            "data_ready": ready,
+            "note": (
+                None
+                if ready
+                else "Token is valid, but LinkedIn hasn't finished preparing "
+                "your data snapshot yet. This can take a while after first "
+                "consent — try again later."
+            ),
+        }
 
     # -- internals ---------------------------------------------------------
 
