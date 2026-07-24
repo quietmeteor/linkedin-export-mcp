@@ -110,36 +110,55 @@ def find_candidates(dirs: list[Path] | None = None) -> list[dict[str, object]]:
     ]
 
 
-def remember(path: str | Path) -> None:
-    """Persist the given path as the last-used archive."""
+def _read_state() -> dict:
+    try:
+        return json.loads(_STATE_FILE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _write_state(state: dict) -> None:
     try:
         _STATE_DIR.mkdir(parents=True, exist_ok=True)
-        _STATE_FILE.write_text(
-            json.dumps({"path": str(path)}), encoding="utf-8"
-        )
+        _STATE_FILE.write_text(json.dumps(state), encoding="utf-8")
     except OSError:
-        # Remembering is a convenience; never fail the caller over it.
+        # Persisting is a convenience; never fail the caller over it.
         pass
+
+
+def _update_state(**changes: object) -> None:
+    state = _read_state()
+    for key, value in changes.items():
+        if value is None:
+            state.pop(key, None)
+        else:
+            state[key] = value
+    _write_state(state)
+
+
+# -- archive path ----------------------------------------------------------
+
+
+def remember(path: str | Path) -> None:
+    """Persist the given path as the last-used archive (marks source=archive)."""
+    _update_state(path=str(path), last="archive")
 
 
 def recall() -> str | None:
     """Return the last remembered archive path, if any and still present."""
-    try:
-        data = json.loads(_STATE_FILE.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    path = data.get("path")
+    path = _read_state().get("path")
     if path and Path(path).exists():
         return path
     return None
 
 
 def forget() -> None:
-    """Clear the remembered archive path."""
-    try:
-        _STATE_FILE.unlink(missing_ok=True)
-    except OSError:
-        pass
+    """Clear the remembered archive path (and source marker if it was archive)."""
+    state = _read_state()
+    state.pop("path", None)
+    if state.get("last") == "archive":
+        state.pop("last", None)
+    _write_state(state)
 
 
 def env_path() -> str | None:
@@ -148,3 +167,36 @@ def env_path() -> str | None:
     if path and Path(path).exists():
         return path
     return None
+
+
+# -- API token -------------------------------------------------------------
+
+
+def remember_token(token: str) -> None:
+    """Persist an API access token (marks source=api)."""
+    _update_state(token=token, last="api")
+
+
+def recall_token() -> str | None:
+    """Return the remembered API access token, if any."""
+    token = _read_state().get("token")
+    return token or None
+
+
+def forget_token() -> None:
+    """Clear the remembered API token (and source marker if it was api)."""
+    state = _read_state()
+    state.pop("token", None)
+    if state.get("last") == "api":
+        state.pop("last", None)
+    _write_state(state)
+
+
+def env_token() -> str | None:
+    """The LINKEDIN_ACCESS_TOKEN env var, if set."""
+    return os.environ.get("LINKEDIN_ACCESS_TOKEN") or None
+
+
+def last_source() -> str | None:
+    """Which source was most recently used: "api", "archive", or None."""
+    return _read_state().get("last")

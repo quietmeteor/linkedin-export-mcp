@@ -1,7 +1,24 @@
-"""LinkedIn Export MCP — read-only MCP server over your LinkedIn data export."""
+"""LinkedIn Export MCP — read-only MCP server over your LinkedIn data.
 
+Two data sources, same tools:
+  * a local data-export archive (ZIP/folder), and
+  * the live Member Data Portability API (EU/EEA members).
+"""
+
+from .api import ApiError, LinkedInApiSource
 from .archive import ArchiveError, LinkedInArchive
-from .resolver import ArchiveResolver
+from .resolver import SourceResolver
 
-__version__ = "0.2.0"
-__all__ = ["LinkedInArchive", "ArchiveError", "ArchiveResolver", "__version__"]
+# Backwards-compatible alias.
+ArchiveResolver = SourceResolver
+
+__version__ = "0.3.0"
+__all__ = [
+    "LinkedInArchive",
+    "ArchiveError",
+    "LinkedInApiSource",
+    "ApiError",
+    "SourceResolver",
+    "ArchiveResolver",
+    "__version__",
+]

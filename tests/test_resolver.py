@@ -33,6 +33,7 @@ def isolate_state(tmp_path, monkeypatch):
     monkeypatch.setattr(locate, "_STATE_DIR", state_dir)
     monkeypatch.setattr(locate, "_STATE_FILE", state_dir / "state.json")
     monkeypatch.delenv("LINKEDIN_EXPORT_PATH", raising=False)
+    monkeypatch.delenv("LINKEDIN_ACCESS_TOKEN", raising=False)
 
 
 def test_find_candidates_zip_and_dir(tmp_path):
@@ -65,12 +66,12 @@ def test_resolver_load_and_resolve(tmp_path):
     zp = _make_zip(tmp_path / "export.zip")
     r = ArchiveResolver()
     loaded = r.load(str(zp))
-    assert "loaded from chat" in loaded.source
+    assert "loaded from chat" in loaded.origin
     # A fresh resolver should recall the remembered path.
     r2 = ArchiveResolver()
     resolved = r2.resolve(auto=False)
-    assert resolved.archive.read_rows("profile")[0]["First Name"] == "Ada"
-    assert "remembered" in resolved.source
+    assert resolved.data.read_rows("profile")[0]["First Name"] == "Ada"
+    assert "remembered" in resolved.origin
 
 
 def test_resolver_raises_when_nothing(tmp_path):
@@ -83,3 +84,34 @@ def test_resolver_load_bad_path():
     r = ArchiveResolver()
     with pytest.raises(ArchiveError):
         r.load("does/not/exist.zip")
+
+
+def _fake_api_transport(url, token):
+    return {
+        "paging": {"links": []},
+        "elements": [{"snapshotDomain": "PROFILE", "snapshotData": [{"First Name": "Ada"}]}],
+    }
+
+
+def test_connect_api_and_remember_prefers_api_when_last(tmp_path):
+    r = ArchiveResolver()
+    connected = r.connect_api("tok-123", transport=_fake_api_transport)
+    assert "API" in connected.origin
+    assert locate.recall_token() == "tok-123"
+    assert locate.last_source() == "api"
+
+    # A fresh resolver should resolve to the API source (last used = api).
+    r2 = ArchiveResolver()
+    resolved = r2.resolve(auto=False)
+    assert resolved.data.summary()["kind"] == "api"
+
+
+def test_last_source_ordering_archive_then_api(tmp_path):
+    zp = _make_zip(tmp_path / "export.zip")
+    r = ArchiveResolver()
+    r.connect_api("tok-123", transport=_fake_api_transport)  # last = api
+    r.load(str(zp))  # last = archive
+    assert locate.last_source() == "archive"
+    r2 = ArchiveResolver()
+    # Archive was used last, so it wins even though a token is remembered.
+    assert r2.resolve(auto=False).data.summary()["kind"] == "zip"

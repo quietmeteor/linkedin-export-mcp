@@ -21,20 +21,21 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from . import locate
-from .archive import ArchiveError, LinkedInArchive
-from .resolver import ArchiveResolver
+from .api import ApiError
+from .archive import ArchiveError
+from .resolver import DataSource, SourceResolver
 
 mcp = FastMCP("linkedin-export")
-_resolver = ArchiveResolver()
+_resolver = SourceResolver()
 
 
 def _dump(data: Any) -> str:
     return json.dumps(data, indent=2, ensure_ascii=False)
 
 
-def _archive() -> LinkedInArchive:
-    """Resolve the active archive or raise ArchiveError with guidance."""
-    return _resolver.resolve().archive
+def _archive() -> DataSource:
+    """Resolve the active data source (archive or API) or raise with guidance."""
+    return _resolver.resolve().data
 
 
 # --------------------------------------------------------------------------
@@ -58,7 +59,7 @@ def load_archive(path: str) -> str:
     except ArchiveError as exc:
         return str(exc)
     return _dump(
-        {**resolved.archive.summary(), "loaded": True, "resolved_from": resolved.source}
+        {**resolved.data.summary(), "loaded": True, "resolved_from": resolved.origin}
     )
 
 
@@ -80,7 +81,7 @@ def autodetect_archive() -> str:
         path = str(candidates[0]["path"])
         resolved = _resolver.load(path)
         return _dump(
-            {**resolved.archive.summary(), "loaded": True, "resolved_from": resolved.source}
+            {**resolved.data.summary(), "loaded": True, "resolved_from": resolved.origin}
         )
     return _dump(
         {
@@ -98,14 +99,51 @@ def current_archive() -> str:
         resolved = _resolver.resolve()
     except ArchiveError as exc:
         return str(exc)
-    return _dump({**resolved.archive.summary(), "resolved_from": resolved.source})
+    return _dump({**resolved.data.summary(), "resolved_from": resolved.origin})
 
 
 @mcp.tool()
 def unload_archive() -> str:
-    """Forget the active/remembered archive (clears the saved path)."""
+    """Forget the active/remembered data source (archive path and API token)."""
     _resolver.clear()
-    return "Archive unloaded. Use load_archive(path) or autodetect_archive() to set one."
+    return (
+        "Data source cleared. Use load_archive(path), autodetect_archive(), or "
+        "connect_api(token) to set one."
+    )
+
+
+@mcp.tool()
+def connect_api(token: str) -> str:
+    """Connect to the live LinkedIn Member Data Portability API (EU/EEA only).
+
+    Reads your data straight from LinkedIn instead of a downloaded ZIP, so it
+    is always current and needs no manual export. The token is remembered
+    across restarts.
+
+    Get a token: create an app at https://developer.linkedin.com using the
+    "Member Data Portability (Member) Default Company" page, request the
+    "Member Data Portability API (Member)" product, then use the OAuth Token
+    Generator Tool with scope r_dma_portability_self_serve. Paste that token
+    here.
+
+    Args:
+        token: A LinkedIn OAuth access token with r_dma_portability_self_serve.
+    """
+    try:
+        resolved = _resolver.connect_api(token)
+    except ApiError as exc:
+        return f"Could not connect: {exc}"
+    return _dump(
+        {**resolved.data.summary(), "connected": True, "resolved_from": resolved.origin}
+    )
+
+
+@mcp.tool()
+def disconnect_api() -> str:
+    """Disconnect from the live API and forget the remembered access token."""
+    locate.forget_token()
+    _resolver.clear()
+    return "Disconnected from the LinkedIn API and cleared the saved token."
 
 
 # --------------------------------------------------------------------------

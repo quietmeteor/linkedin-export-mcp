@@ -4,10 +4,15 @@ A small, read-only [Model Context Protocol](https://modelcontextprotocol.io) (MC
 server that lets an AI client — Claude Desktop, Claude Code, Cursor, etc. — **read
 and extract structured data from your own LinkedIn profile**.
 
-It works entirely from the official data-export archive that LinkedIn lets you
-download. There is **no scraping, no browser automation, and no account
-credentials** — so it doesn't touch LinkedIn's servers and can't get your account
-restricted. You download your data once; the server just parses the CSVs.
+It reads your data through **official, sanctioned channels only** — no scraping,
+no browser automation, no account passwords, so it can't get your account
+restricted. There are two data sources, and every tool works the same against
+either:
+
+- **Local export archive** (anyone, anywhere) — parse the ZIP/CSV archive
+  LinkedIn lets you download.
+- **Live Member Data Portability API** (EU/EEA & Switzerland members) — read
+  your data straight from LinkedIn over OAuth, always current, no manual export.
 
 ## Why this approach
 
@@ -20,6 +25,22 @@ data is LinkedIn's data export — which is exactly what this server reads.
 > profile fields (headline, about, experience) via API, so this server does not
 > attempt it. Use it to read, analyze, and draft; apply changes on LinkedIn
 > yourself.
+
+## Which source should I use?
+
+| | Local export archive | Live API (Member Data Portability) |
+|---|---|---|
+| Who can use it | Anyone | EU/EEA & Switzerland members only |
+| Freshness | Snapshot at export time | Live, always current |
+| One-time setup | Download a ZIP | Register a dev app + generate a token |
+| How you point at it | `load_archive` / auto-detect | `connect_api(token)` |
+
+If you're in the EU and want zero manual downloads, use the API (below).
+Otherwise use the archive.
+
+---
+
+# Option A — Local export archive
 
 ## 1. Download your LinkedIn data
 
@@ -81,16 +102,59 @@ No config editing, no restarts. Three ways, in order of convenience:
 Resolution order: session-loaded → last remembered → `LINKEDIN_EXPORT_PATH` →
 single auto-detected candidate.
 
+---
+
+# Option B — Live API (EU/EEA & Switzerland)
+
+LinkedIn's **Member Data Portability API** (built for the EU Digital Markets
+Act) lets you read your own data over OAuth — no downloads, always current.
+Same tools, live data.
+
+## 1. Create a developer app (one time)
+
+1. Go to <https://developer.linkedin.com> → **Create app**.
+2. **Important:** associate it with the special page
+   **"Member Data Portability (Member) Default Company"** (do *not* make a new
+   Company Page) — access is only granted to apps using that page.
+3. On the app's **Products** tab, click **Request access** for
+   **Member Data Portability API (Member)** and accept the terms.
+
+## 2. Generate an access token
+
+1. In the developer portal: **Docs and tools → OAuth Token Tools → Create token**.
+2. Select your app, choose scope **`r_dma_portability_self_serve`**, and click
+   **Request access token**.
+3. Log in and **Allow** the consent screen. Copy the token.
+
+## 3. Connect from the chat
+
+> "Connect to the LinkedIn API with token `AQV...`"
+
+That calls `connect_api(token)`. The token is remembered across restarts, and
+LinkedIn then serves your live data. You can also set it via the
+`LINKEDIN_ACCESS_TOKEN` env var.
+
+> **Notes.** Available only to members in the EEA/Switzerland. After you first
+> consent, some domains (e.g. posts/history) are collated by LinkedIn and may
+> take a little while to become available. Tokens expire — if a tool reports a
+> 401, generate a fresh token and `connect_api` again.
+
+---
+
 ## Tools
 
-### Archive management
+### Data-source management
 
 | Tool | Description |
 |------|-------------|
 | `load_archive(path)` | Load a ZIP/folder by path given in the chat. Remembered across restarts. |
 | `autodetect_archive` | Scan Downloads/Desktop/… and load the export (or list candidates). |
-| `current_archive` | Show which archive is active and where it resolved from. |
-| `unload_archive` | Forget the active/remembered archive. |
+| `connect_api(token)` | Connect the live Member Data Portability API (EU). Remembered across restarts. |
+| `current_archive` | Show which source is active and where it resolved from. |
+| `unload_archive` / `disconnect_api` | Forget the active/remembered source or token. |
+
+> Resolution across restarts prefers whichever source you used **last** (API or
+> archive), then env vars, then auto-detection.
 
 ### Profile data
 
@@ -112,6 +176,7 @@ single auto-detected candidate.
 
 - "Find my LinkedIn export and list what's in it."
 - "Load my export at C:/Users/me/Downloads/Basic_LinkedInDataExport.zip."
+- "Connect to the LinkedIn API with token AQV… and build my resume." (EU)
 - "Summarize my work experience and suggest a tighter headline."
 - "Build a resume from my profile as Markdown."
 - "Find my connections who work at Google."
