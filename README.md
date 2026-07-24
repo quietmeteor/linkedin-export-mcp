@@ -41,12 +41,10 @@ cd linkedin-export-mcp
 uv sync            # or: pip install -e .
 ```
 
-## 3. Configure your MCP client
+## 3. Register the server (once)
 
-The server reads the archive path from the `LINKEDIN_EXPORT_PATH` environment
-variable.
-
-### Claude Desktop / Claude Code (`claude_desktop_config.json` or `.mcp.json`)
+You **don't** have to configure the archive path here — you point at the file
+from the chat instead (see next section). The config just launches the server:
 
 ```json
 {
@@ -54,26 +52,51 @@ variable.
     "linkedin-export": {
       "command": "uv",
       "args": ["run", "linkedin-export-mcp"],
-      "cwd": "/absolute/path/to/linkedin-export-mcp",
-      "env": {
-        "LINKEDIN_EXPORT_PATH": "/absolute/path/to/Basic_LinkedInDataExport.zip"
-      }
+      "cwd": "/absolute/path/to/linkedin-export-mcp"
     }
   }
 }
 ```
 
-Or run it directly to sanity-check it:
+## 4. Point it at your export — from the chat
 
-```bash
-LINKEDIN_EXPORT_PATH=/path/to/export.zip uv run linkedin-export-mcp
-```
+No config editing, no restarts. Three ways, in order of convenience:
+
+1. **Auto-detect** — just ask. If your export is in Downloads/Desktop, the
+   server finds and loads the most recent one:
+   > "Find my LinkedIn export and summarize my experience."
+
+2. **Drop the path in the chat** — paste the file path and it loads + remembers
+   it (persists across restarts, so you only do this once):
+   > "Load my export at C:/Users/you/Downloads/Basic_LinkedInDataExport.zip"
+
+3. **Environment variable** (optional default) — set `LINKEDIN_EXPORT_PATH` in
+   the config `env` block if you prefer a fixed path.
+
+> **Dragging the ZIP into the chat window** attaches its *contents* to the model,
+> not to this server. The reliable move is to tell the assistant the file's
+> **path** (or just say "find my export") — that's what `load_archive` /
+> `autodetect_archive` use.
+
+Resolution order: session-loaded → last remembered → `LINKEDIN_EXPORT_PATH` →
+single auto-detected candidate.
 
 ## Tools
 
+### Archive management
+
 | Tool | Description |
 |------|-------------|
-| `list_sections` | List sections/files present in the archive. Call this first. |
+| `load_archive(path)` | Load a ZIP/folder by path given in the chat. Remembered across restarts. |
+| `autodetect_archive` | Scan Downloads/Desktop/… and load the export (or list candidates). |
+| `current_archive` | Show which archive is active and where it resolved from. |
+| `unload_archive` | Forget the active/remembered archive. |
+
+### Profile data
+
+| Tool | Description |
+|------|-------------|
+| `list_sections` | List sections/files present in the archive. |
 | `get_profile` | Name, headline, summary/about, location, industry. |
 | `get_experience` | Positions: company, title, dates, description. |
 | `get_education` | Schools, degrees, fields, dates. |
@@ -87,7 +110,8 @@ LINKEDIN_EXPORT_PATH=/path/to/export.zip uv run linkedin-export-mcp
 
 ### Example prompts
 
-- "List what's in my LinkedIn export."
+- "Find my LinkedIn export and list what's in it."
+- "Load my export at C:/Users/me/Downloads/Basic_LinkedInDataExport.zip."
 - "Summarize my work experience and suggest a tighter headline."
 - "Build a resume from my profile as Markdown."
 - "Find my connections who work at Google."

@@ -142,6 +142,18 @@ class LinkedInArchive:
                 rows.append(cleaned)
         return rows
 
+    def summary(self) -> dict[str, object]:
+        """A quick description of what this archive contains."""
+        sections = self.available_sections()
+        counts = {s: len(self.read_rows(s)) for s in sections}
+        kind = "zip" if self._is_zip else "folder"
+        return {
+            "source": str(self.path),
+            "kind": kind,
+            "available_sections": sections,
+            "row_counts": counts,
+        }
+
     def read_file(self, filename: str) -> list[dict[str, str]]:
         """Rows for a raw CSV file name (with or without .csv)."""
         stem = Path(filename).stem.lower()

@@ -1,6 +1,6 @@
 [project]
 name = "linkedin-export-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "Read-only MCP server that reads and extracts data from your LinkedIn data-export archive."
 readme = "README.md"
 requires-python = ">=3.10"

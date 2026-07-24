@@ -4,47 +4,120 @@ Exposes read-only tools over your own LinkedIn data-export archive so an
 MCP-compatible AI client (Claude Desktop, Claude Code, Cursor, ...) can read
 and extract structured data from your profile.
 
-Configure the archive location with the LINKEDIN_EXPORT_PATH environment
-variable. It may point at either the downloaded ZIP or an extracted folder.
+You don't have to configure anything up front. From the chat you can:
+
+  * "load my export at C:/path/to/export.zip"  -> load_archive(path)
+  * "find my LinkedIn export"                  -> autodetect_archive()
+
+The path you load is remembered across restarts. Setting the
+LINKEDIN_EXPORT_PATH environment variable still works as a default.
 """
 
 from __future__ import annotations
 
 import json
-import os
-from functools import lru_cache
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from . import locate
 from .archive import ArchiveError, LinkedInArchive
+from .resolver import ArchiveResolver
 
 mcp = FastMCP("linkedin-export")
-
-ENV_VAR = "LINKEDIN_EXPORT_PATH"
-
-
-@lru_cache(maxsize=1)
-def _archive() -> LinkedInArchive:
-    path = os.environ.get(ENV_VAR)
-    if not path:
-        raise ArchiveError(
-            f"{ENV_VAR} is not set. Point it at your LinkedIn export ZIP or "
-            "the folder you extracted it to."
-        )
-    return LinkedInArchive(path)
+_resolver = ArchiveResolver()
 
 
 def _dump(data: Any) -> str:
     return json.dumps(data, indent=2, ensure_ascii=False)
 
 
+def _archive() -> LinkedInArchive:
+    """Resolve the active archive or raise ArchiveError with guidance."""
+    return _resolver.resolve().archive
+
+
+# --------------------------------------------------------------------------
+# Archive management (the "drop it in the chat" workflow)
+# --------------------------------------------------------------------------
+
+
+@mcp.tool()
+def load_archive(path: str) -> str:
+    """Load a LinkedIn export from a path, given right here in the chat.
+
+    Point it at either the downloaded ZIP or a folder you extracted it into.
+    The path is remembered, so you only need to do this once — it persists
+    across restarts and future sessions until you change it.
+
+    Args:
+        path: Absolute path to the export ZIP or extracted folder.
+    """
+    try:
+        resolved = _resolver.load(path)
+    except ArchiveError as exc:
+        return str(exc)
+    return _dump(
+        {**resolved.archive.summary(), "loaded": True, "resolved_from": resolved.source}
+    )
+
+
+@mcp.tool()
+def autodetect_archive() -> str:
+    """Find LinkedIn exports in common folders (Downloads, Desktop, ...).
+
+    If exactly one is found it is loaded automatically. If several are found
+    they are listed so you can pick one with load_archive().
+    """
+    candidates = locate.find_candidates()
+    if not candidates:
+        return (
+            "No LinkedIn export found in Downloads, Desktop, Documents, or "
+            "home. Download one from LinkedIn (Settings -> Data Privacy -> "
+            "Get a copy of your data), then call load_archive(path)."
+        )
+    if len(candidates) == 1:
+        path = str(candidates[0]["path"])
+        resolved = _resolver.load(path)
+        return _dump(
+            {**resolved.archive.summary(), "loaded": True, "resolved_from": resolved.source}
+        )
+    return _dump(
+        {
+            "loaded": False,
+            "message": "Multiple exports found; load one with load_archive(path).",
+            "candidates": candidates,
+        }
+    )
+
+
+@mcp.tool()
+def current_archive() -> str:
+    """Show which archive is active and where it was resolved from."""
+    try:
+        resolved = _resolver.resolve()
+    except ArchiveError as exc:
+        return str(exc)
+    return _dump({**resolved.archive.summary(), "resolved_from": resolved.source})
+
+
+@mcp.tool()
+def unload_archive() -> str:
+    """Forget the active/remembered archive (clears the saved path)."""
+    _resolver.clear()
+    return "Archive unloaded. Use load_archive(path) or autodetect_archive() to set one."
+
+
+# --------------------------------------------------------------------------
+# Profile data
+# --------------------------------------------------------------------------
+
+
 @mcp.tool()
 def list_sections() -> str:
-    """List the profile sections available in the configured export archive.
+    """List the profile sections available in the active export archive.
 
-    Use this first to see what data is present before calling the more
-    specific tools.
+    Use this to see what data is present before calling the specific tools.
     """
     try:
         arc = _archive()
@@ -68,7 +141,6 @@ def get_profile() -> str:
         return str(exc)
     if not rows:
         return "No Profile.csv found in the archive."
-    # Profile.csv is a single-row file.
     return _dump(rows[0])
 
 
@@ -159,11 +231,7 @@ def get_connections(limit: int = 50, search: str = "") -> str:
 
     if search:
         needle = search.lower()
-        rows = [
-            r
-            for r in rows
-            if any(needle in str(v).lower() for v in r.values())
-        ]
+        rows = [r for r in rows if any(needle in str(v).lower() for v in r.values())]
 
     total = len(rows)
     capped = rows[: max(0, limit)]
@@ -202,9 +270,7 @@ def get_resume() -> str:
     p = profile[0] if profile else {}
     lines: list[str] = []
 
-    name = " ".join(
-        v for v in (p.get("First Name"), p.get("Last Name")) if v
-    ).strip()
+    name = " ".join(v for v in (p.get("First Name"), p.get("Last Name")) if v).strip()
     if name:
         lines.append(f"# {name}")
     for key in ("Headline", "Industry", "Geo Location", "Location"):
@@ -223,7 +289,7 @@ def get_resume() -> str:
             company = pos.get("Company Name", "")
             started = pos.get("Started On", "")
             finished = pos.get("Finished On", "") or "Present"
-            dates = f" ({started} – {finished})" if started else ""
+            dates = f" ({started} - {finished})" if started else ""
             lines.append(f"- **{title}**, {company}{dates}".rstrip(", "))
             if pos.get("Description"):
                 lines.append(f"  - {pos['Description']}")
@@ -236,7 +302,7 @@ def get_resume() -> str:
             degree = ed.get("Degree Name", "")
             field = ed.get("Notes") or ed.get("Field Of Study", "")
             detail = ", ".join(v for v in (degree, field) if v)
-            lines.append(f"- **{school}**" + (f" — {detail}" if detail else ""))
+            lines.append(f"- **{school}**" + (f" - {detail}" if detail else ""))
 
     skills = arc.read_rows("skills")
     if skills:
@@ -250,7 +316,7 @@ def get_resume() -> str:
         for c in certs:
             nm = c.get("Name", "")
             auth = c.get("Authority", "")
-            lines.append(f"- {nm}" + (f" — {auth}" if auth else ""))
+            lines.append(f"- {nm}" + (f" - {auth}" if auth else ""))
 
     return "\n".join(lines) if lines else "No profile data found to build a resume."
 
