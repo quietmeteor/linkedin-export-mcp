@@ -1,4 +1,4 @@
-"""LinkedIn Export MCP — read-only MCP server over your LinkedIn data.
+"""LinkedIn Export MCP: read-only MCP server over your LinkedIn data.
 
 Two data sources, same tools:
   * a local data-export archive (ZIP/folder), and

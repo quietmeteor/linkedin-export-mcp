@@ -1,38 +1,40 @@
 # linkedin-export-mcp
 
-A small, read-only [Model Context Protocol](https://modelcontextprotocol.io) (MCP)
-server that lets an AI client — Claude Desktop, Claude Code, Cursor, etc. — **read
-and extract structured data from your own LinkedIn profile**.
+[![tests](https://github.com/quietmeteor/linkedin-export-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/quietmeteor/linkedin-export-mcp/actions/workflows/tests.yml)
 
-It reads your data through **official, sanctioned channels only** — no scraping,
+A small, read-only [Model Context Protocol](https://modelcontextprotocol.io) (MCP)
+server that lets an AI client (Claude Desktop, Claude Code, Cursor and others)
+**read and extract structured data from your own LinkedIn profile**.
+
+It reads your data through **official, sanctioned channels only**: no scraping,
 no browser automation, no account passwords, so it can't get your account
 restricted. There are two data sources, and every tool works the same against
 either:
 
-- **Local export archive** (anyone, anywhere) — parse the ZIP/CSV archive
+- **Local export archive** (anyone, anywhere): parse the ZIP/CSV archive
   LinkedIn lets you download.
-- **Live Member Data Portability API** (EU/EEA & Switzerland members) — read
+- **Live Member Data Portability API** (EU/EEA and Switzerland members): read
   your data straight from LinkedIn over OAuth, always current, no manual export.
 
 ## Why this approach
 
 LinkedIn's official API won't return rich profile data without partner approval,
 and unofficial scraping violates LinkedIn's Terms of Service and risks your
-account. The one fully sanctioned way to get complete access to *your own* profile
-data is LinkedIn's data export — which is exactly what this server reads.
+account. The one fully sanctioned way to get complete access to *your own*
+profile data is LinkedIn's data export, which is exactly what this server reads.
 
-> This project is **read-only**. LinkedIn provides no supported way to *write* to
-> profile fields (headline, about, experience) via API, so this server does not
-> attempt it. Use it to read, analyze, and draft; apply changes on LinkedIn
+> This project is **read-only**. LinkedIn provides no supported way to *write*
+> to profile fields (headline, about, experience) via API, so this server does
+> not attempt it. Use it to read, analyze and draft; apply changes on LinkedIn
 > yourself.
 
 ## Which source should I use?
 
 | | Local export archive | Live API (Member Data Portability) |
 |---|---|---|
-| Who can use it | Anyone | EU/EEA & Switzerland members only |
+| Who can use it | Anyone | EU/EEA and Switzerland members only |
 | Freshness | Snapshot at export time | Live, always current |
-| One-time setup | Download a ZIP | Register a dev app + generate a token |
+| One-time setup | Download a ZIP | Register a dev app and generate a token |
 | How you point at it | `load_archive` / auto-detect | `connect_api(token)` |
 
 If you're in the EU and want zero manual downloads, use the API (below).
@@ -40,19 +42,19 @@ Otherwise use the archive.
 
 ---
 
-# Option A — Local export archive
+# Option A: local export archive
 
 ## 1. Download your LinkedIn data
 
 1. On LinkedIn: **Settings & Privacy → Data Privacy → Get a copy of your data**.
-2. Choose the specific data (Profile, Positions, Education, Skills, Connections, …)
-   or the full archive.
+2. Choose the specific data (Profile, Positions, Education, Skills,
+   Connections, …) or the full archive.
 3. Request it and wait for the email (fast archives arrive in minutes; the full
    one can take up to 24h).
 4. Download the ZIP (e.g. `Basic_LinkedInDataExport_....zip`).
 
 You can point the server at the **ZIP directly** or at a folder you extracted it
-into — both work.
+into. Both work.
 
 ## 2. Install
 
@@ -64,7 +66,7 @@ uv sync            # or: pip install -e .
 
 ## 3. Register the server (once)
 
-You **don't** have to configure the archive path here — you point at the file
+You **don't** have to configure the archive path here; you point at the file
 from the chat instead (see next section). The config just launches the server:
 
 ```json
@@ -79,24 +81,24 @@ from the chat instead (see next section). The config just launches the server:
 }
 ```
 
-## 4. Point it at your export — from the chat
+## 4. Point it at your export, from the chat
 
 No config editing, no restarts. Three ways, in order of convenience:
 
-1. **Auto-detect** — just ask. If your export is in Downloads/Desktop, the
+1. **Auto-detect.** Just ask. If your export is in Downloads or Desktop, the
    server finds and loads the most recent one:
    > "Find my LinkedIn export and summarize my experience."
 
-2. **Drop the path in the chat** — paste the file path and it loads + remembers
-   it (persists across restarts, so you only do this once):
+2. **Drop the path in the chat.** Paste the file path and it loads and
+   remembers it (persists across restarts, so you only do this once):
    > "Load my export at C:/Users/you/Downloads/Basic_LinkedInDataExport.zip"
 
-3. **Environment variable** (optional default) — set `LINKEDIN_EXPORT_PATH` in
+3. **Environment variable** (optional default). Set `LINKEDIN_EXPORT_PATH` in
    the config `env` block if you prefer a fixed path.
 
-> **Dragging the ZIP into the chat window** attaches its *contents* to the model,
-> not to this server. The reliable move is to tell the assistant the file's
-> **path** (or just say "find my export") — that's what `load_archive` /
+> **Dragging the ZIP into the chat window** attaches its *contents* to the
+> model, not to this server. The reliable move is to tell the assistant the
+> file's **path** (or just say "find my export"); that's what `load_archive` /
 > `autodetect_archive` use.
 
 Resolution order: session-loaded → last remembered → `LINKEDIN_EXPORT_PATH` →
@@ -104,10 +106,10 @@ single auto-detected candidate.
 
 ---
 
-# Option B — Live API (EU/EEA & Switzerland)
+# Option B: live API (EU/EEA and Switzerland)
 
 LinkedIn's **Member Data Portability API** (built for the EU Digital Markets
-Act) lets you read your own data over OAuth — no downloads, always current.
+Act) lets you read your own data over OAuth: no downloads, always current.
 Same tools, live data.
 
 ## 1. Create a developer app (one time)
@@ -115,7 +117,7 @@ Same tools, live data.
 1. Go to <https://developer.linkedin.com> → **Create app**.
 2. **Important:** associate it with the special page
    **"Member Data Portability (Member) Default Company"** (do *not* make a new
-   Company Page) — access is only granted to apps using that page.
+   Company Page). Access is only granted to apps using that page.
 3. On the app's **Products** tab, click **Request access** for
    **Member Data Portability API (Member)** and accept the terms.
 
@@ -136,7 +138,7 @@ LinkedIn then serves your live data. You can also set it via the
 
 > **Notes.** Available only to members in the EEA/Switzerland. After you first
 > consent, some domains (e.g. posts/history) are collated by LinkedIn and may
-> take a little while to become available. Tokens expire — if a tool reports a
+> take a little while to become available. Tokens expire: if a tool reports a
 > 401, generate a fresh token and `connect_api` again.
 
 ---
@@ -165,9 +167,9 @@ LinkedIn then serves your live data. You can also set it via the
 | `get_experience` | Positions: company, title, dates, description. |
 | `get_education` | Schools, degrees, fields, dates. |
 | `get_skills` | Listed skills. |
-| `get_certifications` | Licenses & certifications. |
+| `get_certifications` | Licenses and certifications. |
 | `get_projects` | Projects. |
-| `get_recommendations` | Recommendations `received` (default) or `given`. |
+| `get_recommendations` | Recommendations `received` (default) or `given`. The live API returns both together, and the result says so. |
 | `get_connections` | Connections, with `limit` and `search` (can be large). |
 | `get_section` | Raw rows for any section by name (languages, honors, …). |
 | `get_resume` | Consolidated resume-style Markdown of the whole profile. |
@@ -184,9 +186,16 @@ LinkedIn then serves your live data. You can also set it via the
 ## Privacy
 
 Your export contains personal data. The `.gitignore` deliberately excludes ZIPs,
-CSVs, and extracted export folders so you never commit it by accident. Keep the
+CSVs and extracted export folders so you never commit it by accident. Keep the
 archive outside the repo, or anywhere the server can read it via
 `LINKEDIN_EXPORT_PATH`.
+
+The server remembers your archive path and API token in
+`~/.linkedin-export-mcp/state.json`. On macOS and Linux that file is created
+readable by your user only (mode 0600, in a 0700 folder). A token you paste
+into the chat also ends up in the conversation history of your AI client; if
+you'd rather keep it out, set `LINKEDIN_ACCESS_TOKEN` in the server's `env`
+block instead. `disconnect_api` deletes the saved token.
 
 ## Development
 
@@ -197,4 +206,4 @@ uv run pytest
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

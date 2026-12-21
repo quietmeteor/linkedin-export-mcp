@@ -172,7 +172,7 @@ class LinkedInApiSource:
                 if ready
                 else "Token is valid, but LinkedIn hasn't finished preparing "
                 "your data snapshot yet. This can take a while after first "
-                "consent — try again later."
+                "consent; try again later."
             ),
         }
 

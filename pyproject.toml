@@ -1,14 +1,14 @@
 [project]
 name = "linkedin-export-mcp"
 version = "0.3.0"
-description = "Read-only MCP server to read and extract your LinkedIn data — from a local export archive or the live Member Data Portability API (EU)."
+description = "Read-only MCP server to read and extract your LinkedIn data, from a local export archive or the live Member Data Portability API (EU)."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "quietmeteor" }]
 keywords = ["mcp", "linkedin", "model-context-protocol", "claude"]
 dependencies = [
-    "mcp>=1.2.0",
+    "mcp>=1.2.0,<2",
 ]
 
 [project.urls]

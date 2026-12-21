@@ -118,9 +118,19 @@ def _read_state() -> dict:
 
 
 def _write_state(state: dict) -> None:
+    """Persist state readable by the current user only.
+
+    The state file can hold an API access token, so it is created with mode
+    0600 inside a 0700 directory (on POSIX; Windows ignores these modes and
+    relies on the per-user profile ACLs). Files written by older versions are
+    tightened on the next write.
+    """
     try:
-        _STATE_DIR.mkdir(parents=True, exist_ok=True)
-        _STATE_FILE.write_text(json.dumps(state), encoding="utf-8")
+        _STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(_STATE_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(state, fh)
+        os.chmod(_STATE_FILE, 0o600)
     except OSError:
         # Persisting is a convenience; never fail the caller over it.
         pass

@@ -21,12 +21,17 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from . import locate
-from .api import ApiError
+from .api import ApiError, LinkedInApiSource
 from .archive import ArchiveError
 from .resolver import DataSource, SourceResolver
 
 mcp = FastMCP("linkedin-export")
 _resolver = SourceResolver()
+
+# Errors a data source can raise while resolving or reading. Tools turn them
+# into a readable message instead of a failed call, whichever source is active
+# (an expired API token is as normal an outcome as a missing archive).
+_SOURCE_ERRORS = (ArchiveError, ApiError)
 
 
 def _dump(data: Any) -> str:
@@ -48,7 +53,7 @@ def load_archive(path: str) -> str:
     """Load a LinkedIn export from a path, given right here in the chat.
 
     Point it at either the downloaded ZIP or a folder you extracted it into.
-    The path is remembered, so you only need to do this once — it persists
+    The path is remembered, so you only need to do this once: it persists
     across restarts and future sessions until you change it.
 
     Args:
@@ -56,7 +61,7 @@ def load_archive(path: str) -> str:
     """
     try:
         resolved = _resolver.load(path)
-    except ArchiveError as exc:
+    except _SOURCE_ERRORS as exc:
         return str(exc)
     return _dump(
         {**resolved.data.summary(), "loaded": True, "resolved_from": resolved.origin}
@@ -79,7 +84,10 @@ def autodetect_archive() -> str:
         )
     if len(candidates) == 1:
         path = str(candidates[0]["path"])
-        resolved = _resolver.load(path)
+        try:
+            resolved = _resolver.load(path)
+        except ArchiveError as exc:
+            return str(exc)
         return _dump(
             {**resolved.data.summary(), "loaded": True, "resolved_from": resolved.origin}
         )
@@ -97,7 +105,7 @@ def current_archive() -> str:
     """Show which archive is active and where it was resolved from."""
     try:
         resolved = _resolver.resolve()
-    except ArchiveError as exc:
+    except _SOURCE_ERRORS as exc:
         return str(exc)
     return _dump({**resolved.data.summary(), "resolved_from": resolved.origin})
 
@@ -159,7 +167,7 @@ def list_sections() -> str:
     """
     try:
         arc = _archive()
-    except ArchiveError as exc:
+    except _SOURCE_ERRORS as exc:
         return str(exc)
     return _dump(
         {
@@ -175,7 +183,7 @@ def get_profile() -> str:
     """Get the core profile: name, headline, summary/about, location, industry."""
     try:
         rows = _archive().read_rows("profile")
-    except ArchiveError as exc:
+    except _SOURCE_ERRORS as exc:
         return str(exc)
     if not rows:
         return "No Profile.csv found in the archive."
@@ -187,7 +195,7 @@ def get_experience() -> str:
     """Get work experience / positions (company, title, dates, description)."""
     try:
         rows = _archive().read_rows("positions")
-    except ArchiveError as exc:
+    except _SOURCE_ERRORS as exc:
         return str(exc)
     return _dump(rows) if rows else "No positions found in the archive."
 
@@ -197,7 +205,7 @@ def get_education() -> str:
     """Get education history (school, degree, field, dates)."""
     try:
         rows = _archive().read_rows("education")
-    except ArchiveError as exc:
+    except _SOURCE_ERRORS as exc:
         return str(exc)
     return _dump(rows) if rows else "No education entries found in the archive."
 
@@ -207,7 +215,7 @@ def get_skills() -> str:
     """Get the list of skills on the profile."""
     try:
         rows = _archive().read_rows("skills")
-    except ArchiveError as exc:
+    except _SOURCE_ERRORS as exc:
         return str(exc)
     return _dump(rows) if rows else "No skills found in the archive."
 
@@ -217,7 +225,7 @@ def get_certifications() -> str:
     """Get licenses and certifications (name, authority, dates, url)."""
     try:
         rows = _archive().read_rows("certifications")
-    except ArchiveError as exc:
+    except _SOURCE_ERRORS as exc:
         return str(exc)
     return _dump(rows) if rows else "No certifications found in the archive."
 
@@ -227,7 +235,7 @@ def get_projects() -> str:
     """Get projects listed on the profile."""
     try:
         rows = _archive().read_rows("projects")
-    except ArchiveError as exc:
+    except _SOURCE_ERRORS as exc:
         return str(exc)
     return _dump(rows) if rows else "No projects found in the archive."
 
@@ -245,10 +253,26 @@ def get_recommendations(direction: str = "received") -> str:
         else "recommendations_received"
     )
     try:
-        rows = _archive().read_rows(section)
-    except ArchiveError as exc:
+        source = _archive()
+        rows = source.read_rows(section)
+    except _SOURCE_ERRORS as exc:
         return str(exc)
-    return _dump(rows) if rows else f"No {section.replace('_', ' ')} found."
+    if not rows:
+        return f"No {section.replace('_', ' ')} found."
+    if isinstance(source, LinkedInApiSource):
+        # The live API has a single RECOMMENDATIONS domain, so "given" and
+        # "received" come back together. Say so instead of implying a filter.
+        return _dump(
+            {
+                "note": (
+                    "The live LinkedIn API returns given and received "
+                    "recommendations together; use each row's fields to tell "
+                    "them apart."
+                ),
+                "recommendations": rows,
+            }
+        )
+    return _dump(rows)
 
 
 @mcp.tool()
@@ -262,7 +286,7 @@ def get_connections(limit: int = 50, search: str = "") -> str:
     """
     try:
         rows = _archive().read_rows("connections")
-    except ArchiveError as exc:
+    except _SOURCE_ERRORS as exc:
         return str(exc)
     if not rows:
         return "No connections found in the archive."
@@ -287,7 +311,7 @@ def get_section(section: str) -> str:
     """
     try:
         rows = _archive().read_rows(section.lower().strip())
-    except ArchiveError as exc:
+    except _SOURCE_ERRORS as exc:
         return str(exc)
     return _dump(rows) if rows else f"No data for section '{section}'."
 
@@ -300,10 +324,13 @@ def get_resume() -> str:
     one document suitable for review, editing, or export.
     """
     try:
-        arc = _archive()
-    except ArchiveError as exc:
+        return _resume_markdown(_archive())
+    except _SOURCE_ERRORS as exc:
         return str(exc)
 
+
+def _resume_markdown(arc: DataSource) -> str:
+    """Render the resume Markdown from any data source (may raise source errors)."""
     profile = arc.read_rows("profile")
     p = profile[0] if profile else {}
     lines: list[str] = []
